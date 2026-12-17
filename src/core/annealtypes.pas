@@ -18,8 +18,6 @@ type
   TInstrumentType = (itAnalyzer, itProber, itHeater);
   TSetupStatus = Array[TInstrumentType] of TInstrumentStatus;
 
-  TMeasurementKind = (mkResistance, mkAppliedVoltage);
-
   TSetupStatusManager = record
     SetupStatus: TSetupStatus;
     function SingleProbeAllowed:Boolean;
