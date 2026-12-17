@@ -3,7 +3,7 @@
         <ProjectGuid>{E661064E-8F5E-4327-8656-2952CB140606}</ProjectGuid>
         <MainSource>JayJay.dpr</MainSource>
         <Base>True</Base>
-        <Config Condition="'$(Config)'==''">Release</Config>
+        <Config Condition="'$(Config)'==''">Debug</Config>
         <ProjectName Condition="'$(ProjectName)'==''">JayJay</ProjectName>
         <TargetedPlatforms>1</TargetedPlatforms>
         <AppType>Application</AppType>
