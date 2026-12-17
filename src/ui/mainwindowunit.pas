@@ -216,17 +216,17 @@ begin
   FVoltageReadout.Parent := FVoltagePanel;
   FVoltageReadout.Align := alTop;
   FVoltageReadout.Height := 48;
-  FVoltageReadout.Alignment := taCenter;
+  FVoltageReadout.Alignment := taLeftJustify;
   FVoltageReadout.Layout := tlCenter;
-  FVoltageReadout.Caption := 'Commanded voltage: --.-- V';
-  FVoltageReadout.Font.Size := 26;
+  FVoltageReadout.Caption := 'Set Voltage: --.-- V';
+  FVoltageReadout.Font.Size := 13;
   FVoltageReadout.Font.Style := [fsBold];
 
   FVoltageChart := TChart4D.Create(Self);
   FVoltageChart.Parent := FVoltagePanel;
   FVoltageChart.Align := alClient;
   FVoltageChart.Plot.Kind := TChartKind.Line;
-  FVoltageChart.Plot.Title := 'Commanded voltage - last 10 seconds';
+  FVoltageChart.Plot.Title := 'Set Voltage - last 10 seconds';
   AxisOptions := FVoltageChart.Plot.YAxis;
   AxisOptions.LabelSuffix := ' V';
   FVoltageChart.Plot.YAxis := AxisOptions;
@@ -1067,7 +1067,7 @@ begin
           FVoltageClockOriginMS := GetTickCount64 -
             UInt64(Round(XValue * 1000));
         FVoltagePoints.Add(Point);
-        FVoltageReadout.Caption := Format('Commanded voltage: %.2f V', [Value]);
+        FVoltageReadout.Caption := Format('Set Voltage: %.2f V', [Value]);
         if not FVoltageTimer.Enabled then
           FVoltageTimer.Enabled := True;
       end;
@@ -1134,7 +1134,7 @@ begin
   end;
 
   if FVoltageChart.Plot.Series.IsEmpty then
-    Series := FVoltageChart.Plot.AddLineSeries('Commanded voltage', XValues, Values)
+    Series := FVoltageChart.Plot.AddLineSeries('Set Voltage', XValues, Values)
   else
   begin
     Series := FVoltageChart.Plot.Series[0];
@@ -1154,7 +1154,7 @@ procedure TMainWindowForm.TaskStarted();
     Chart.Plot.ClearSeries;
     FVoltageChart.Plot.ClearSeries;
     FVoltagePoints.Clear;
-    FVoltageReadout.Caption := 'Commanded voltage: --.-- V';
+    FVoltageReadout.Caption := 'Set Voltage: --.-- V';
     FVoltageTimer.Enabled := False;
  end;
 
