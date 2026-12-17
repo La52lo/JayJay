@@ -38,6 +38,7 @@ type
     FProberAddress   : string;
     FCompliance      : Double;
     FRunSelfCal      : Boolean;
+    FMeasurementStartTime: Double;
 
     function Anneal(const AParams: TAnnealConfig): TAnnealResult;
     function SweepResistance(AParams: TProbingParameters): TProbingResult;
@@ -252,7 +253,7 @@ begin
           ReadingsList[Count] := R;
           Inc(Count);
         end;
-        FObserver.MeasurementPoint(V, R);
+        FObserver.MeasurementPoint(V, R, mkResistance);
       end);
     except on E: Exception do
      //FB1500.Ask('ERRX?');
@@ -302,16 +303,22 @@ begin
   begin
     TStart := NowSeconds;
     ASMU.SetVoltage(AVPulseHigh);
+    FObserver.MeasurementPoint(NowSeconds - FMeasurementStartTime,
+      AVPulseHigh, mkAppliedVoltage);
     SleepSeconds(AT);
     Res.AppendPulseDuration(NowSeconds - TStart);
 
     TStart := NowSeconds;
     ASMU.SetVoltage(AVPulseLow);
+    FObserver.MeasurementPoint(NowSeconds - FMeasurementStartTime,
+      AVPulseLow, mkAppliedVoltage);
     SleepSeconds(AT);
     Res.AppendPulseDuration(NowSeconds - TStart);
   end;
 
   ASMU.SetVoltage(0.0);
+  FObserver.MeasurementPoint(NowSeconds - FMeasurementStartTime,
+    0.0, mkAppliedVoltage);
 end;
 
 function TAnnealManager.Anneal(const AParams: TAnnealConfig): TAnnealResult;
@@ -331,9 +338,11 @@ begin
   try
     // 1. Pre-enable channels and configure static ground reference on SMU2
     FB1500.SetMeasurementConfig;
+    FMeasurementStartTime := NowSeconds;
+    TStart := FMeasurementStartTime;
+    FObserver.MeasurementPoint(0.0, 0.0, mkAppliedVoltage);
 
     // 2. Initial baseline resistance measurement
-    TStart := NowSeconds;
     CurrentTime := NowSeconds;
     FHeater.SetTemperature(AParams.Temperature);
 
@@ -341,7 +350,7 @@ begin
       AParams.MeasureVoltage, AParams.InitialWait, AParams.MeasureTime);
     Res.AddResistanceSample(CurrentTime - TStart, CurrentR);
     Res.AppendCycleStats(CurrentR, 0);
-    FObserver.MeasurementPoint(CurrentTime - TStart, CurrentR);
+    FObserver.MeasurementPoint(CurrentTime - TStart, CurrentR, mkResistance);
 
     // If initial R already exceeds target, exit early
     if (Res.FinalResistance >= AParams.TargetResistance) then
@@ -384,7 +393,7 @@ begin
         AParams.MeasureTime);
       Res.AddResistanceSample(CurrentTime - TStart, CurrentR);
       Res.AppendCycleStats(CurrentR, 0);
-      FObserver.MeasurementPoint(CurrentTime - TStart, CurrentR);
+      FObserver.MeasurementPoint(CurrentTime - TStart, CurrentR, mkResistance);
       FObserver.Log(Format('Cycle %d/%d  R = %.1f Ohm', [Cycle + 1, AParams.Cycles, CurrentR]));
 
       // Early stop: target reached

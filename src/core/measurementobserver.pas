@@ -7,16 +7,18 @@ uses
 type
 
 IMeasurementObserver = interface(IInterface)
-['{62375512-E5F5-4F67-8C65-C6F9A984B630}']
+['{A9C05D44-34F0-4E59-9FA7-3B4BB7AA2F81}']
 procedure Log(
   const Msg: string);
 
 procedure InitializeSetup(
   Status: TSetupStatus);
 
+{ XValue is elapsed seconds for anneal data and sweep voltage for probing data. }
 procedure MeasurementPoint(
-  Time: Double;
-  Value: Double);
+  XValue: Double;
+  Value: Double;
+  Kind: TMeasurementKind);
 
 procedure TaskStarted(
 );

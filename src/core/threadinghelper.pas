@@ -51,8 +51,9 @@ type
   Status: TSetupStatus);
 
     procedure MeasurementPoint(
-      Time: Double;
-      Value: Double);
+      XValue: Double;
+      Value: Double;
+      Kind: TMeasurementKind);
 
     procedure TaskStarted(
 );
@@ -324,15 +325,16 @@ begin
 end;
 
 procedure THardwareThread.MeasurementPoint(
-  Time: Double;
-  Value: Double
+  XValue: Double;
+  Value: Double;
+  Kind: TMeasurementKind
 );
 begin
   TThread.Queue(nil,
     procedure
     begin
       if Assigned(FObserver) then
-        FObserver.MeasurementPoint(Time, Value);
+        FObserver.MeasurementPoint(XValue, Value, Kind);
     end);
 end;
 

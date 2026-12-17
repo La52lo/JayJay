@@ -4,12 +4,13 @@ interface
 
 uses
   Classes, SysUtils, Vcl.Forms,StrUtils, Controls, Graphics, Dialogs, Menus, ComCtrls,
-  ExtCtrls ,Contnrs, Winapi.Windows, ProbeConfig, DeviceDialogUnit,
+  ExtCtrls, StdCtrls, Contnrs, Winapi.Windows, ProbeConfig, DeviceDialogUnit,
   TaskSelectDialogUnit, AnnealConfig, ResultViewer,logview, threadinghelper,
   MeasurementObserver,AnnealManager,AnnealTypes,nodejunctionmapper,
   System.ImageList, Vcl.ImgList, Vcl.ToolWin, Mitov.VCLTypes,
- System.Types,System.Generics.Collections,
+ System.Types,System.Math,System.Generics.Collections,
   DeviceManagerUnit, Chart4D.Types,Chart4D.Style,Chart4D.VCL, Chart4D.Series,
+  Chart4D.Axis,
   Vcl.VirtualImageList, Vcl.BaseImageCollection, Vcl.ImageCollection;
 
 type
@@ -82,7 +83,15 @@ type
     FDeviceManager: TDeviceManager;
     FOperationManager: TOperationManager;
     FJunctionNodeList: TObjectList<TJunctionNodeData>;
+    FLivePanel: TPanel;
+    FVoltagePanel: TPanel;
+    FVoltageReadout: TLabel;
+    FVoltageChart: TChart4D;
+    FVoltageTimer: TTimer;
+    FVoltagePoints: TList<TSamplePoint>;
+    FVoltageClockOriginMS: UInt64;
     Chart        : TChart4D;
+    procedure VoltageTimerTick(Sender: TObject);
     function GetImageIndexForNodeType(ANodeType: TNodeType): Integer;
     function AddNode(AParent: TTreeNode; const ANodeType: TNodeType;
                      const AText: string): TTreeNode;
@@ -105,8 +114,9 @@ type
     procedure Log(const Msg: string);
     procedure InitializeSetup(Status: TSetupStatus);
     procedure MeasurementPoint(
-      Time: Double;
-      Value: Double);
+      XValue: Double;
+      Value: Double;
+      Kind: TMeasurementKind);
     procedure TaskStarted();
     procedure TaskFinished(Result: THardwareResult);
     procedure Error(const Msg: string);
@@ -173,10 +183,13 @@ begin
 end;
 
 procedure TMainWindowForm.FormCreate(Sender: TObject);
- var Style : TChartStyle;
+ var
+  Style: TChartStyle;
+  AxisOptions: TAxisOptions;
 begin
 
   FJunctionNodeList := TObjectList<TJunctionNodeData>.Create(True);
+  FVoltagePoints := TList<TSamplePoint>.Create;
   DeviceTreeView.Items.Clear;
   FCurrentThread := nil;
   FSelectedTaskNode := nil;
@@ -188,8 +201,41 @@ begin
   DeviceTreeView.OnEditing := DeviceTreeViewEditing;
   DeviceTreeView.OnEdited := DeviceTreeViewEdited;
 
+  FLivePanel := TPanel.Create(Self);
+  FLivePanel.Parent := Self;
+  FLivePanel.Align := alClient;
+  FLivePanel.BevelOuter := bvNone;
+
+  FVoltagePanel := TPanel.Create(Self);
+  FVoltagePanel.Parent := FLivePanel;
+  FVoltagePanel.Align := alBottom;
+  FVoltagePanel.Height := 190;
+  FVoltagePanel.BevelOuter := bvNone;
+
+  FVoltageReadout := TLabel.Create(Self);
+  FVoltageReadout.Parent := FVoltagePanel;
+  FVoltageReadout.Align := alTop;
+  FVoltageReadout.Height := 48;
+  FVoltageReadout.Alignment := taCenter;
+  FVoltageReadout.Layout := tlCenter;
+  FVoltageReadout.Caption := 'Commanded voltage: --.-- V';
+  FVoltageReadout.Font.Size := 26;
+  FVoltageReadout.Font.Style := [fsBold];
+
+  FVoltageChart := TChart4D.Create(Self);
+  FVoltageChart.Parent := FVoltagePanel;
+  FVoltageChart.Align := alClient;
+  FVoltageChart.Plot.Kind := TChartKind.Line;
+  FVoltageChart.Plot.Title := 'Commanded voltage - last 10 seconds';
+  AxisOptions := FVoltageChart.Plot.YAxis;
+  AxisOptions.LabelSuffix := ' V';
+  FVoltageChart.Plot.YAxis := AxisOptions;
+  AxisOptions := FVoltageChart.Plot.XAxis;
+  AxisOptions.LabelSuffix := ' s';
+  FVoltageChart.Plot.XAxis := AxisOptions;
+
   Chart := TChart4D.Create(Self);
-  Chart.Parent := Self;
+  Chart.Parent := FLivePanel;
   Chart.Align := alClient;
 
    {$IFDEF RELEASE}
@@ -209,11 +255,12 @@ begin
   Chart.Plot.Title := 'Live Graph';
   Chart.Plot.Subtitle := 'Parameter Analyzer';
 
-  //Chart.Plot.Source := 'Source: World Bank';
-  //Chart.Plot.Categories := ['1', '2'];
-  //Chart.Plot.AddSeries('2020', [0,100]);
-  Chart.Plot.AddLineSeries('series',[1,2],[70,90]);
-  // Check your specific version properties for numeric suffix or format patterns
+  Chart.Plot.Title := 'Resistance';
+
+  FVoltageTimer := TTimer.Create(Self);
+  FVoltageTimer.Enabled := False;
+  FVoltageTimer.Interval := 33;
+  FVoltageTimer.OnTimer := VoltageTimerTick;
   { Create default device }
   FSetupStatus.SetupStatus[itAnalyzer].Label_ := 'Device';
   FSetupStatus.SetupStatus[itHeater].Label_ := 'Device';
@@ -711,7 +758,9 @@ end;
 
 procedure TMainWindowForm.FormDestroy(Sender: TObject);
 begin
+  FVoltageTimer.Enabled := False;
   StopHWThread;
+  FVoltagePoints.Free;
   FJunctionNodeList.Free;
   FDeviceManager.Free;
 end;
@@ -982,33 +1031,131 @@ begin
 end;
 
 procedure TMainWindowForm.MeasurementPoint(
-  Time: Double;
-  Value: Double);
+  XValue: Double;
+  Value: Double;
+  Kind: TMeasurementKind);
 var
   C: Integer;
   TempArray  : TArray<Double>;
   XTempArray  : TArray<Double>;
+  Point: TSamplePoint;
 begin
-SetLength(TempArray,0);
-SetLength(XTempArray,0);
- if Chart.Plot.Series.IsEmpty then
-   Chart.Plot.AddLineSeries('Resistance',XTempArray,TempArray);
+  case Kind of
+    mkResistance:
+      begin
+        if Chart.Plot.Series.IsEmpty then
+          Chart.Plot.AddLineSeries('Resistance', [XValue], [Value])
+        else
+        begin
+          TempArray := Chart.Plot.Series[0].Values;
+          XTempArray := Chart.Plot.Series[0].XValues;
+          C := Length(TempArray);
+          SetLength(TempArray, C + 1);
+          SetLength(XTempArray, C + 1);
+          TempArray[C] := Value;
+          XTempArray[C] := XValue;
+          Chart.Plot.Series[0].Values := TempArray;
+          Chart.Plot.Series[0].XValues := XTempArray;
+          Chart.Invalidate;
+        end;
+      end;
+    mkAppliedVoltage:
+      begin
+        Point.Time := XValue;
+        Point.Value := Value;
+        if FVoltagePoints.Count = 0 then
+          FVoltageClockOriginMS := GetTickCount64 -
+            UInt64(Round(XValue * 1000));
+        FVoltagePoints.Add(Point);
+        FVoltageReadout.Caption := Format('Commanded voltage: %.2f V', [Value]);
+        if not FVoltageTimer.Enabled then
+          FVoltageTimer.Enabled := True;
+      end;
+  end;
+end;
 
- TempArray := Chart.Plot.Series[0].Values;
- XTempArray := Chart.Plot.Series[0].XValues;
- C := Length(TempArray);
- SetLength(TempArray, C + 1);
- SetLength(XTempArray, C + 1);
- TempArray[High(TempArray)] := Value;
- XTempArray[High(XTempArray)] := Time;
- Chart.Plot.ClearSeries;
- //Chart.Plot.AddSeries('Resistance',TempArray);
- Chart.Plot.AddLineSeries('Resistance',XTempArray,TempArray);
+procedure TMainWindowForm.VoltageTimerTick(Sender: TObject);
+var
+  CurrentTime, WindowStart, XMax: Double;
+  Values, XValues: TArray<Double>;
+  ValueList, XValueList: TList<Double>;
+  PointIndex: Integer;
+  PreviousValue: Double;
+  Series: TChartSeries;
+  AxisOptions: TAxisOptions;
+begin
+  if FVoltagePoints.Count = 0 then
+    Exit;
+
+  CurrentTime := (GetTickCount64 - FVoltageClockOriginMS) / 1000.0;
+  WindowStart := Max(0.0, CurrentTime - 10.0);
+  XMax := CurrentTime;
+  if XMax <= WindowStart then
+    XMax := WindowStart + 0.001;
+
+  while (FVoltagePoints.Count > 1) and
+    (FVoltagePoints[1].Time < WindowStart) do
+    FVoltagePoints.Delete(0);
+
+  ValueList := TList<Double>.Create;
+  XValueList := TList<Double>.Create;
+  try
+    PreviousValue := FVoltagePoints[0].Value;
+    if FVoltagePoints[0].Time < WindowStart then
+    begin
+      XValueList.Add(WindowStart);
+      ValueList.Add(PreviousValue);
+    end
+    else
+    begin
+      XValueList.Add(FVoltagePoints[0].Time);
+      ValueList.Add(PreviousValue);
+    end;
+
+    for PointIndex := 1 to FVoltagePoints.Count - 1 do
+    begin
+      if FVoltagePoints[PointIndex].Time >= WindowStart then
+      begin
+        XValueList.Add(FVoltagePoints[PointIndex].Time);
+        ValueList.Add(PreviousValue);
+        XValueList.Add(FVoltagePoints[PointIndex].Time);
+        ValueList.Add(FVoltagePoints[PointIndex].Value);
+      end;
+      PreviousValue := FVoltagePoints[PointIndex].Value;
+    end;
+
+    XValueList.Add(CurrentTime);
+    ValueList.Add(PreviousValue);
+    XValues := XValueList.ToArray;
+    Values := ValueList.ToArray;
+  finally
+    XValueList.Free;
+    ValueList.Free;
+  end;
+
+  if FVoltageChart.Plot.Series.IsEmpty then
+    Series := FVoltageChart.Plot.AddLineSeries('Commanded voltage', XValues, Values)
+  else
+  begin
+    Series := FVoltageChart.Plot.Series[0];
+    Series.XValues := XValues;
+    Series.Values := Values;
+  end;
+
+  AxisOptions := FVoltageChart.Plot.XAxis;
+  AxisOptions.MinValue := WindowStart;
+  AxisOptions.MaxValue := XMax;
+  FVoltageChart.Plot.XAxis := AxisOptions;
+  FVoltageChart.Invalidate;
 end;
 
 procedure TMainWindowForm.TaskStarted();
  begin
     Chart.Plot.ClearSeries;
+    FVoltageChart.Plot.ClearSeries;
+    FVoltagePoints.Clear;
+    FVoltageReadout.Caption := 'Commanded voltage: --.-- V';
+    FVoltageTimer.Enabled := False;
  end;
 
  function TMainWindowForm.ShouldAbort:Boolean;
@@ -1019,6 +1166,8 @@ procedure TMainWindowForm.TaskStarted();
 procedure TMainWindowForm.TaskFinished(
   Result: THardwareResult);
  begin
+   VoltageTimerTick(nil);
+   FVoltageTimer.Enabled := False;
    FOperationManager.ActiveTask.SetResult(Result);
    if (Result.CommandType<> hcAnnealBatchCycle)
     and (Result.CommandType<> hcProbeBatchCycle) then
