@@ -645,7 +645,8 @@ begin
     begin
       ShowMessage('Displaying result chart for: ' + Node.Parent.Text);
       { TODO: Display result data }
-    end else if (Node.Data <> nil) and (TObject(Node.Data) is TJunctionNodeData) then
+    end
+    else if (Node.Data <> nil) and (TObject(Node.Data) is TJunctionNodeData) then
              begin
                Task :=  THardwareTask(Node.Parent.Data);
                Task.GetChartPoints(XValues,YValues,TJunctionNodeData(Node.Data).FEntry.Index);

@@ -546,7 +546,7 @@ begin
           Voltage := AStartingVoltage
         else
           Voltage := AStartingVoltage + (AStopVoltage - AStartingVoltage) * I/(AStep-1);
-        if (Abs(Current) > MIN_CURRENT) AND (Abs(Voltage) > MIN_VOLTAGE)  then
+        if (Abs(Current) > MIN_CURRENT)  then
           Resistance := Abs(Voltage / Current)
         else
           Resistance := 1e12;
