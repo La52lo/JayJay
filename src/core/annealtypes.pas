@@ -54,6 +54,8 @@ type
     function GetVoltages: TArray<Double>;
   end;
 
+  TMeasurementKind = (mkResistance, mkAppliedVoltage);
+
   TSamplePoint = record
     Time  : Double;   { seconds since t0 }
     Value : Double;   { resistance (Ohm) or voltage (V) }

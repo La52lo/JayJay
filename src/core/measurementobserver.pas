@@ -6,7 +6,6 @@ uses
   Classes, SysUtils, AnnealTypes;
 type
 
-TMeasurementKind = (mkResistance, mkAppliedVoltage);
 
 IMeasurementObserver = interface(IInterface)
 ['{A9C05D44-34F0-4E59-9FA7-3B4BB7AA2F81}']

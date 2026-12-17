@@ -46,6 +46,7 @@ type
     ImageCollection1: TImageCollection;
     VirtualImageList1: TVirtualImageList;
     ImageList1: TImageList;
+    Panel1: TPanel;
 
     procedure AnnealMenuItemClick(Sender: TObject);
     procedure ConnectButtonClick(Sender: TObject);
@@ -212,6 +213,7 @@ begin
   FVoltagePanel.Height := 190;
   FVoltagePanel.BevelOuter := bvNone;
 
+
   FVoltageReadout := TLabel.Create(Self);
   FVoltageReadout.Parent := FVoltagePanel;
   FVoltageReadout.Align := alTop;
@@ -221,6 +223,8 @@ begin
   FVoltageReadout.Caption := 'Set Voltage: --.-- V';
   FVoltageReadout.Font.Size := 13;
   FVoltageReadout.Font.Style := [fsBold];
+  FVoltageReadout.Margins.Left :=5;
+  FVoltageReadout.AlignWithMargins := True;
 
   FVoltageChart := TChart4D.Create(Self);
   FVoltageChart.Parent := FVoltagePanel;

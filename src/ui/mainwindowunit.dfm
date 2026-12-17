@@ -1,7 +1,6 @@
 object MainWindowForm: TMainWindowForm
   Left = 357
   Top = 37
-  Margins.Left = 12
   Caption = 'JayJay - Voltage Anneal'
   ClientHeight = 581
   ClientWidth = 931
@@ -136,6 +135,14 @@ object MainWindowForm: TMainWindowForm
     OnEdited = DeviceTreeViewEdited
     OnEditing = DeviceTreeViewEditing
     ExplicitHeight = 479
+  end
+  object Panel1: TPanel
+    Left = 608
+    Top = 416
+    Width = 185
+    Height = 41
+    Caption = 'Panel1'
+    TabOrder = 3
   end
   object MainMenu: TMainMenu
     Left = 160
